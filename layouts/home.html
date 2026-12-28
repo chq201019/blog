@@ -1,0 +1,28 @@
+{{ define "main" }}
+<section class="hero">
+  <p class="eyebrow">你好，我是 {{ site.Params.author }}</p>
+  <h1>{{ site.Params.tagline }}</h1>
+  <p class="hero-desc">{{ site.Params.description }}</p>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="{{ "posts/" | relURL }}">阅读文章</a>
+    <a class="btn" href="{{ "about/" | relURL }}">关于我</a>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="section-head">
+    <h2>最新文章</h2>
+    <a class="more-link" href="{{ "posts/" | relURL }}">全部文章 →</a>
+  </div>
+  <div class="post-list">
+    {{- $posts := where site.RegularPages "Section" "posts" -}}
+    {{- $paginator := .Paginate $posts -}}
+    {{- range $paginator.Pages }}
+      {{ partial "post-card.html" . }}
+    {{- else }}
+      <p class="empty">还没有文章，稍后再来看看吧。</p>
+    {{- end }}
+  </div>
+  {{ partial "pagination.html" . }}
+</section>
+{{ end }}

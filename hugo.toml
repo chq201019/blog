@@ -1,0 +1,72 @@
+# Hugo 个人博客配置
+baseURL = "https://blog.chennet.dpdns.org/"
+locale = "zh-CN"
+defaultContentLanguage = "zh"
+title = "陈的博客"
+enableRobotsTXT = false
+hasCJKLanguage = true
+summaryLength = 120
+timeZone = "Asia/Shanghai"
+enableEmoji = true
+
+[pagination]
+  pagerSize = 8
+  path = "page"
+
+[taxonomies]
+  tag = "tags"
+  category = "categories"
+
+[params]
+  author = "Chen"
+  tagline = "记录技术、运维与生活里的思考"
+  description = "陈的个人博客：分享 Cloudflare 边缘部署、自动化运维、RSS 与开源学习笔记。"
+  email = "chq201019@users.noreply.github.com"
+  since = 2026
+  footerText = "保持好奇，持续记录。"
+
+[markup]
+  [markup.highlight]
+    noClasses = false
+    style = "github-dark"
+    lineNos = false
+    codeFences = true
+    guessSyntax = true
+    tabWidth = 2
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = false
+    [markup.goldmark.parser]
+      autoHeadingID = true
+      autoHeadingIDType = "github"
+  [markup.tableOfContents]
+    startLevel = 2
+    endLevel = 4
+    ordered = false
+
+[outputs]
+  home = ["HTML", "RSS"]
+  section = ["HTML", "RSS"]
+  taxonomy = ["HTML"]
+  term = ["HTML", "RSS"]
+
+[[menus.main]]
+  name = "首页"
+  url = "/"
+  weight = 10
+[[menus.main]]
+  name = "文章"
+  url = "/posts/"
+  weight = 20
+[[menus.main]]
+  name = "归档"
+  url = "/archive/"
+  weight = 30
+[[menus.main]]
+  name = "标签"
+  url = "/tags/"
+  weight = 40
+[[menus.main]]
+  name = "关于"
+  url = "/about/"
+  weight = 50

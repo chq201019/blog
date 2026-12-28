@@ -1,0 +1,40 @@
+{{ define "main" }}
+<article class="post">
+  <header class="post-header">
+    <p class="eyebrow">
+      {{- with .GetTerms "categories" -}}
+        {{- range $i, $t := . }}{{ if $i }} · {{ end }}<a href="{{ $t.RelPermalink }}">{{ $t.LinkTitle }}</a>{{ end -}}
+      {{- else -}}
+        {{- if eq .Section "posts" }}文章{{ else }}页面{{ end -}}
+      {{- end -}}
+    </p>
+    <h1>{{ .Title }}</h1>
+    {{- if and (eq .Section "posts") (not .Date.IsZero) }}
+    <div class="post-meta">
+      <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006年1月2日" }}</time>
+      <span aria-hidden="true">·</span>
+      <span>{{ .ReadingTime }} 分钟阅读</span>
+      <span aria-hidden="true">·</span>
+      <span>{{ .WordCount }} 字</span>
+    </div>
+    {{- end }}
+    {{- with .GetTerms "tags" }}
+    <div class="tag-row">
+      {{- range . }}
+      <a class="tag" href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a>
+      {{- end }}
+    </div>
+    {{- end }}
+  </header>
+  <div class="post-content">
+    {{ .Content }}
+  </div>
+  <footer class="post-footer">
+    {{- if eq .Section "posts" }}
+    <a class="back-link" href="{{ "posts/" | relURL }}">← 返回文章列表</a>
+    {{- else }}
+    <a class="back-link" href="{{ "/" | relURL }}">← 返回首页</a>
+    {{- end }}
+  </footer>
+</article>
+{{ end }}

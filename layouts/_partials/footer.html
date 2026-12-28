@@ -1,0 +1,12 @@
+<div class="footer-inner">
+  <p class="footer-copy">© {{ now.Year }} {{ site.Params.author }} · {{ site.Params.footerText }}</p>
+  <p class="footer-links">
+    <a href="{{ "index.xml" | relURL }}">RSS</a>
+    <span aria-hidden="true">·</span>
+    <a href="{{ "sitemap.xml" | relURL }}">Sitemap</a>
+    <span aria-hidden="true">·</span>
+    <a href="{{ "archive/" | relURL }}">归档</a>
+    <span aria-hidden="true">·</span>
+    <a href="{{ "about/" | relURL }}">关于</a>
+  </p>
+</div>

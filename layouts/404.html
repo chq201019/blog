@@ -1,0 +1,11 @@
+{{ define "main" }}
+<section class="not-found">
+  <p class="not-found-code">404</p>
+  <h1>这里什么都没有</h1>
+  <p>你访问的页面可能已被移动或删除。可以回到首页，或者看看最近的文章。</p>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="{{ "/" | relURL }}">返回首页</a>
+    <a class="btn" href="{{ "posts/" | relURL }}">阅读文章</a>
+  </div>
+</section>
+{{ end }}

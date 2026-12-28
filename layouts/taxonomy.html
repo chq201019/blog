@@ -1,0 +1,21 @@
+{{ define "main" }}
+<header class="page-header">
+  <p class="eyebrow">{{ if eq .Data.Plural "tags" }}标签{{ else if eq .Data.Plural "categories" }}分类{{ else }}索引{{ end }}</p>
+  <h1>{{ .Title }}</h1>
+  {{- if eq .Data.Plural "tags" }}
+  <div class="page-intro">按主题浏览全部标签，点击查看对应文章。</div>
+  {{- else if eq .Data.Plural "categories" }}
+  <div class="page-intro">按分类浏览全部文章。</div>
+  {{- end }}
+</header>
+<div class="term-cloud">
+  {{- range .Data.Terms.Alphabetical }}
+  <a class="term-chip" href="{{ .Page.RelPermalink }}">
+    <span>{{ .Page.LinkTitle }}</span>
+    <small>{{ .Count }}</small>
+  </a>
+  {{- else }}
+  <p class="empty">还没有内容。</p>
+  {{- end }}
+</div>
+{{ end }}

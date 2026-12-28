@@ -1,0 +1,16 @@
+{{ define "main" }}
+<header class="page-header">
+  <p class="eyebrow">{{ if eq .Data.Plural "tags" }}标签{{ else if eq .Data.Plural "categories" }}分类{{ else }}索引{{ end }}</p>
+  <h1># {{ .Title }}</h1>
+  <div class="page-intro">共 {{ len .Pages }} 篇文章</div>
+</header>
+<div class="post-list">
+  {{- $paginator := .Paginate .Pages -}}
+  {{- range $paginator.Pages }}
+    {{ partial "post-card.html" . }}
+  {{- else }}
+    <p class="empty">这个标签下还没有文章。</p>
+  {{- end }}
+</div>
+{{ partial "pagination.html" . }}
+{{ end }}
