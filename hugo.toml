@@ -20,7 +20,7 @@ enableEmoji = true
 [params]
   author = "Chen"
   tagline = "记录技术、运维与生活里的思考"
-  description = "陈的个人博客：分享 Cloudflare 边缘部署、自动化运维、RSS 与开源学习笔记。"
+  description = "陈的个人博客：分享 Cloudflare 边缘部署、自动化运维、AI 工具实践、RSS 与嵌入式学习笔记。"
   email = "chq201019@users.noreply.github.com"
   since = 2026
   footerText = "保持好奇，持续记录。"
