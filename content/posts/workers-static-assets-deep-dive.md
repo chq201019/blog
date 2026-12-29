@@ -17,7 +17,7 @@ Workers Static Assets 不是只有“把目录传上去”一种用法。这次�
 | 纯静态资源 | 博客、纯内容站 | 只配 `assets.directory`，不写 Worker 脚本 |
 | Worker + Assets | 既有静态页又有接口/回源 | 配 `assets.binding` 与 `run_worker_first` |
 
-纯静态模式最简单，上传后由边缘直接返回文件；混合模式则让指定路径先进入 Worker，其余请求仍然直接命中静态资源，不消耗 Worker 调用。
+纯静态模式最简单，上传后由边缘直接返回文件；混合模式里，`run_worker_first: true` 会让所有请求先进入 Worker，而 `run_worker_first` 写成路径数组（如 `["/api/*", "/admin/*"]`）时，只有命中的路径先进入 Worker，其余请求仍然直接命中静态资源，不消耗 Worker 调用。
 
 ### 纯静态：博客的配置
 
@@ -53,7 +53,7 @@ Workers Static Assets 不是只有“把目录传上去”一种用法。这次�
 {
   "name": "study-wiki",
   "assets": {
-    "directory": "/srv/study-wiki/www",
+    "directory": "<deploy-root>",
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "none",
@@ -62,11 +62,13 @@ Workers Static Assets 不是只有“把目录传上去”一种用法。这次�
 }
 ```
 
+这里用 `true` 是因为文档站需要由 Worker 统一接管所有路径；如果只想拦截少数接口或后台路径，应改用路径数组，例如 `run_worker_first: ["/api/*", "/admin/*"]`，未命中的路径会直接由静态资源处理。
+
 Worker 里按顺序处理：
 
 1. 请求路径是 `/` 时取 `/index.html`；
 2. 以 `/` 结尾的目录路径，尝试取 `<path>index.html`；
-3. 无斜杠路径如果存在同名目录的 `index.html`，返回 308/301 到带斜杠地址；
+3. 无斜杠路径如果存在同名目录的 `index.html`，返回 301 到带斜杠地址；
 4. `/admin` 开头的请求单独回源；
 5. 其余交给 `env.ASSETS.fetch(request)`，取不到就返回 `404.html` 的内容和 404 状态码。
 
@@ -78,7 +80,7 @@ Worker 里按顺序处理：
 
 - Worker 收到 `/admin/xxx`，去掉 `/admin` 前缀，转发到**另一个只走源站的子域名**，比如 `ingest.example.com`；
 - 用 `redirect: "manual"` 保留后端的 302，不自动跟随；
-- 保留 Cookie 与 `Set-Cookie`；
+- 不原样透传 `Cookie`、`Authorization` 等敏感请求头，后台认证所需凭据只在受信任的回源域名上显式处理；
 - POST 请求体直接流式转发；
 - 不要回源到站点自己的域名，否则请求会再次进入 Worker，形成回环。
 
@@ -86,11 +88,18 @@ Worker 里按顺序处理：
 
 ```js
 async function proxyAdmin(request, env, url) {
-  const target = new URL(url.pathname.replace(/^\/admin/, "") || "/", env.ADMIN_ORIGIN);
+  const base = new URL(env.ADMIN_ORIGIN);
+  const target = new URL(base.origin);
+  target.pathname = url.pathname.replace(/^\/admin/, "") || "/";
   target.search = url.search;
+  if (target.pathname.startsWith("//") || target.origin !== base.origin) {
+    return new Response("Bad admin path", { status: 400 });
+  }
 
   const headers = new Headers(request.headers);
-  headers.set("Host", target.host);
+  headers.delete("host");
+  headers.delete("cookie");
+  headers.delete("authorization");
   headers.delete("cf-connecting-ip");
 
   const init = {
@@ -105,7 +114,7 @@ async function proxyAdmin(request, env, url) {
 }
 ```
 
-几个细节：`Host` 要改成回源域名，避免源站虚拟主机匹配不到；不要在 Worker 里缓存后台响应；`ADMIN_ORIGIN` 建议用环境变量或配置注入，不写死在代码里。
+几个细节：不要沿用客户端传来的 `Host`，删除后由运行时按目标 URL 自动设置，也不要原样转发 `Cookie`、`Authorization` 等敏感头；`new URL` 的路径通过 `target.pathname` 赋值并校验 `origin`，避免协议相对路径跳出白名单；不要在 Worker 里缓存后台响应；`ADMIN_ORIGIN` 建议用环境变量或配置注入，不写死在代码里。
 
 ## 论坛的坑：重写路径撞上静态资源规范化
 
@@ -113,7 +122,7 @@ async function proxyAdmin(request, env, url) {
 
 部署后遇到一个循环重定向：访问 `/post` 一直在 `/post` 和 `/post/` 之间打转。原因是 Worker 把 `/post` 重写为 `/post.html` 去取资源，而 Static Assets 开启了默认的 `auto-trailing-slash`，看到 `/post.html` 后又规范化跳回 `/post`，再次进入 Worker，循环往复。
 
-教训是：**只要 Worker 里做了“无扩展名路径 → .html”的映射，就要确认静态资源的 `html_handling` 不会把它再跳回去**。解决办法有两种：把相关路径从 `run_worker_first` 里拿掉，让静态资源按自己的规则处理；或者像文档站一样设置 `html_handling: "none"`，由 Worker 完全接管。论坛最终选择前者，只让 `/api/*`、`/r2/*`、`/posts/*` 这些真正需要 Worker 的路径先进入 Worker。
+教训是：**只要 Worker 里做了“无扩展名路径 → .html”的映射，就要确认静态资源的 `html_handling` 不会把它再跳回去**。解决办法有两种：把相关路径从 `run_worker_first` 里拿掉，让静态资源按自己的规则处理；或者像文档站一样设置 `html_handling: "none"`，由 Worker 完全接管。论坛最终选择前者，只让 `/api/*`、`/r2/*`、`/posts/*`、`/post/*` 这些真正需要 Worker 的路径先进入 Worker。
 
 ## 发布可靠性：备份、回滚与代次
 
@@ -144,7 +153,7 @@ async function proxyAdmin(request, env, url) {
 
 - 列出原站的所有 URL 语义：斜杠、`index.html`、404、查询参数、跳转；
 - 纯静态优先用 `auto-trailing-slash`；要保留特殊语义就用 `html_handling: "none"` 并由 Worker 接管；
-- Worker 回源用独立源站域名，保留 Cookie、重定向和请求体；
+- Worker 回源用独立源站域名，保留重定向和请求体，敏感请求头按需白名单处理；
 - 检查重写路径与静态资源规范化是否互相打架；
 - 发布脚本先备份、失败回滚，再用代次 + 锁 + 定时器同步到边缘；
 - 上线后比对关键页面的状态码、内容哈希、缓存头和安全头；

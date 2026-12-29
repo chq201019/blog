@@ -21,11 +21,11 @@ docker exec -it new-api sh
 curl -sI https://example.com | head -n 1
 
 # 名字解析失败
-getent hosts workbuddy-proxy
+getent hosts qoder-proxy
 # 无输出，或 curl 报 Could not resolve host
 
 # 换成容器 IP 就能连
-curl -s http://172.18.0.5:8790/health
+curl -s http://<upstream-ip>:<port>/health
 ```
 
 能通 IP 说明路由和防火墙没大问题，问题集中在名字解析。
@@ -44,7 +44,7 @@ Docker 里有两种常见的 bridge 网络，行为差别很大：
 
 默认 `bridge` 是 Docker 很早的设计，容器之间只靠 IP 通信；后来 Compose 和 Swarm 引入了自定义网络与内嵌 DNS，才支持服务发现。问题是：**如果一个容器用 `docker run` 启动，另一个用 Compose 启动，它们大概率不在同一个网络里。**
 
-我这次的情况正是如此：上游适配器挂在旧的 `relay-net` 上，而网关在整理过程中被重新创建到了默认 `bridge`。从网关容器里看，`/etc/resolv.conf` 指向的是宿主机 DNS，自然不会知道 `workbuddy-proxy` 是谁。
+我这次的情况正是如此：上游容器 `qoder-proxy`、`trae-cn-relay` 挂在旧的 `relay-net` 上，而网关在整理过程中被重新创建到了默认 `bridge`。从网关容器里看，`/etc/resolv.conf` 指向的是宿主机 DNS，自然不会知道 `qoder-proxy` 是谁。另外，`workbuddy-proxy` 是宿主机上的 systemd 服务，不是 Docker 容器，不走这套容器 DNS；容器访问它只能通过宿主机转发器。
 
 ## 一分钟定位
 
@@ -79,7 +79,8 @@ docker network create relay-net
 
 # 把需要互访的容器接进来
 docker network connect relay-net new-api
-docker network connect relay-net workbuddy-proxy
+docker network connect relay-net qoder-proxy
+docker network connect relay-net trae-cn-relay
 ```
 
 `docker network connect` 可以在线执行，不需要重建容器。接上之后，容器内 `/etc/resolv.conf` 会出现 `127.0.0.11`，按容器名即可解析。
@@ -93,8 +94,8 @@ services:
     networks:
       - relay-net
 
-  workbuddy-proxy:
-    image: example/workbuddy-proxy
+  qoder-proxy:
+    image: example/qoder-proxy
     networks:
       - relay-net
 
@@ -102,6 +103,8 @@ networks:
   relay-net:
     external: true
 ```
+
+`workbuddy-proxy` 是宿主机上的 systemd 服务，不是容器，不能写进 Compose 或 `docker network connect`；容器访问它要走宿主机转发器（见方案三）。
 
 注意 `external: true` 很重要。如果不写，Compose 会创建一个带项目前缀的新网络，而且执行 `docker compose down` 时可能把网络一并删除，导致下次启动后网络 ID 变化、其它手动接入的容器又掉线。
 
@@ -111,7 +114,7 @@ networks:
 
 ### 方案三：容器访问宿主机上的回环服务
 
-还有一种“解析不通”是伪问题：服务只监听在宿主机的 `127.0.0.1`，容器里无论怎么解析都访问不到。此时应该解决的是**容器到宿主机**的路径，而不是 DNS：
+还有一种“解析不通”是伪问题：服务（比如宿主机上的 `workbuddy-proxy`）只监听在宿主机的 `127.0.0.1:<port>`，它并不是 Docker 容器，容器里无论怎么解析都访问不到，`docker inspect` / `docker network connect` 也无从下手。此时应该解决的是**容器到宿主机**的路径，而不是 DNS：
 
 - 让服务监听 `0.0.0.0`，容器通过 `docker0` 网关地址访问，但要确认防火墙不会把端口暴露到公网；
 - 使用 `network_mode: host` 共享宿主机网络，简单但隔离性差；

@@ -36,7 +36,7 @@ tags: ["Hugo", "博客"]
 ---
 ```
 
-`date` 一定带 `+08:00` 时区，因为 `hugo.toml` 里设了 `timeZone = "Asia/Shanghai"`。以前漏写时区，构建出来按 UTC 归档，日期有时会差一天。
+`date` 一定带 `+08:00` 时区；虽然 `hugo.toml` 里设了 `timeZone = "Asia/Shanghai"`，省略时区时会按这个站点时区解析而不是 UTC，但显式写出偏移量可以避免换环境或改配置时日期归档发生漂移。
 
 ## 手写分页与归档
 
@@ -75,7 +75,7 @@ tags: ["Hugo", "博客"]
 
 ## RSS 与 SEO
 
-RSS 模板放在 `layouts/*.rss.xml`，输出首页、文章列表、标签和分类的 feed。页脚只放一个 `/index.xml` 入口，阅读器订阅全文即可。
+RSS 模板放在 `layouts/*.rss.xml`，输出首页、文章列表、标签和分类的 feed。模板里 `description` 只输出摘要，不含正文 HTML；页脚只放一个 `/index.xml` 入口，阅读器订阅摘要并跳转原文即可。
 
 SEO 部分集中在 `_partials/head.html`：
 

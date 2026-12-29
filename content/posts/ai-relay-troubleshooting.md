@@ -16,7 +16,7 @@ tags: ["AI 中转站","Docker","排障","运维"]
 
 ```text
 客户端 → new-api（统一网关）
-           ├─ workbuddy-cn 适配器（只监听宿主机 127.0.0.1:8788）
+           ├─ workbuddy-proxy（宿主机 systemd 服务，只监听 127.0.0.1:<port>）
            ├─ opencode-go 渠道
            ├─ trae-cn 渠道
            └─ 其它已停用渠道
@@ -37,10 +37,10 @@ docker exec new-api cat /etc/resolv.conf
 docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' new-api
 
 # 看目标上游挂在哪里
-docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' workbuddy-proxy
+docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' qoder-proxy
 ```
 
-原因并不复杂：Docker 默认的 `bridge` 网络不提供按容器名解析，只有**自定义网络**才会启用内嵌 DNS。迁移时网关被重新创建到了默认网桥，而上游适配器还在原来的 `relay-net` 上，两边不在同一个二层网络里，名字自然查不到。
+原因并不复杂：Docker 默认的 `bridge` 网络不提供按容器名解析，只有**自定义网络**才会启用内嵌 DNS。迁移时网关被重新创建到了默认网桥，而上游容器 `qoder-proxy`、`trae-cn-relay` 还在原来的 `relay-net` 上，两边不在同一个二层网络里，名字自然查不到。
 
 处理方式是保留一个固定的外部网络，让需要互访的容器都显式接入：
 
@@ -48,6 +48,7 @@ docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' 
 docker network create relay-net 2>/dev/null || true
 docker network connect relay-net new-api
 docker network connect relay-net qoder-proxy
+docker network connect relay-net trae-cn-relay
 ```
 
 在 Compose 里则应把它写成 external，避免某次 `docker compose down` 把网络一起删掉：
@@ -65,7 +66,9 @@ networks:
 
 ## 故障二：容器访问不到宿主机的 127.0.0.1
 
-网络通了之后还有一类上游连不上：适配器只监听 `127.0.0.1:8788`，这是有意的——它持有账号令牌，不应该暴露到公网。但容器里的 `127.0.0.1` 指向容器自己，当然连不上宿主机。
+网络通了之后还有一类上游连不上：`workbuddy-proxy` 只监听 `127.0.0.1:<port>`，这是有意的——它持有账号令牌，不应该暴露到公网。但容器里的 `127.0.0.1` 指向容器自己，当然连不上宿主机。
+
+这里要特别注意：`workbuddy-proxy` 是宿主机上的 systemd 服务，不是 Docker 容器，`docker inspect` 和 `docker network connect` 都操作不到它；容器要访问它，只能走宿主机上的转发器。
 
 常见做法有三种：
 
@@ -75,9 +78,9 @@ networks:
 | 容器用 `network_mode: host` | 直接共享宿主机网络 | 隔离性变差，端口冲突难查 |
 | 网关侧加一个小转发器 | 只绑定 `docker0` 网关地址转发到回环端口 | 多一个常驻进程 |
 
-我选了第三种：新增一个 systemd 管理的 `relay-bridge`，它只监听 Docker 网桥网关地址上的端口，把流量转给 `127.0.0.1:8788`。这样容器能访问，公网和局域网其它机器都访问不到。它和前面的自定义网络配合，渠道里的 `base_url` 就变成了“网络名 + 服务端口”。
+我选了第三种：新增一个 systemd 管理的 `relay-bridge`，它只监听 Docker 网桥网关地址上的端口，把流量转给 `127.0.0.1:<port>`。这样容器能访问，公网和局域网其它机器都访问不到。渠道里的 `base_url` 要写成转发器地址 `http://<docker0-gateway>:<bridge-port>`，而不是“服务名 + 服务端口”——转发器不在 `relay-net` 里，也不能靠 Docker DNS 解析。
 
-这里要提醒一句：`172.17.0.1` 只是 Docker 默认网桥的常见网关地址，不同宿主机的网段可能不同，写配置前先用 `ip addr show docker0` 确认，不要照抄。
+这里要提醒一句：`docker0` 网关地址在不同宿主机上可能不同，写配置前先用 `ip addr show docker0` 确认实际地址，不要照抄示例里的占位符。
 
 ## 故障三：管理面板“降级”，其实是凭据文件丢了
 
@@ -116,10 +119,10 @@ cp -p pool.json "pool.json.bak-$(date +%Y%m%d-%H%M%S)"
 
 # 2. 调用项目自带的刷新脚本或接口（此处省略具体命令）
 # 3. 只查看健康接口里的到期时间和状态，不输出令牌
-curl -s http://127.0.0.1:8788/health | jq '{logged_in, expires_at}'
+curl -s http://127.0.0.1:<port>/health | jq '.sites[] | {label, logged_in, token_expires_at}'
 
 # 4. 发一条最小聊天请求验证全链路
-curl -s http://127.0.0.1:8788/v1/chat/completions \
+curl -s http://127.0.0.1:<port>/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"<model>","messages":[{"role":"user","content":"ping"}],"max_tokens":8}' \
   | jq '.choices[0].message.content'
